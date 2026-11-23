@@ -1,0 +1,159 @@
+# RIL (Redstone-Intermediate-Language) parser defined in JGRAM.
+
+# (c) JoBe, 2026
+
+
+# Module-wide utilities
+
+# The syntax-highlighting allows \\w+, so e.g. `@1` is allowed too.
+ident := (character | number | "_")+;
+string := "\"" (any!"\"")*->content "\"";
+
+comment := "#" (any!newline)*;
+
+# Statements can be capped of with either newlines or comments.
+_stmt    [stmt] := whitespace* stmt whitespace* comment newline;
+_end_stmt[stmt] := whitespace* stmt whitespace* comment?;
+
+
+# Lines that can be skipped without worry.
+skip := _stmt[whitespace*];
+
+
+_any_circuit := whitespace* "@" ident->name whitespace* "{" block->definitions "}";
+
+
+# Module Entrypoint and Statements
+# --------------------------------
+
+module := _stmt[stmt?]* _end_stmt[stmt?] @ENDMARKER;
+
+# Top-Level Statements
+stmt := circuit     -> circuit
+      | backend     -> backend
+      | schematic   -> schematic
+      | test_args   -> test_args
+      | test        -> test;
+
+
+# Circuits
+# ========
+
+circuit :=         "circuit"                                                                 _any_circuit;
+backend := "backend_circuit" whitespace* "(" whitespace* ident->backend_name whitespace* ")" _any_circuit;
+
+
+# Schematics
+# ==========
+
+schematic := "schematic" whitespace* "@" ident->name whitespace+ relpath->path;
+
+
+# Tests
+# =====
+
+# -- Additional rules for tests. --
+
+test_result := circuit->circuit
+             | backend->backend;
+
+test_args   := "test_args" whitespace* string->args;
+
+# Tests are the same as circuits, just with a "test" followed by a `src` and
+# optional `redpiler_args` comming infront of the `circuit` or `backend`.
+
+test := "test" whitespace* "(" whitespace* "@" ident->src whitespace* ("," whitespace* string->redpiler_args whitespace*)? ")" whitespace* test_result->test_result;
+
+
+# Component Utilities
+# -------------------
+
+variable := "%" ident->name;
+
+# Language-Constants
+
+boolean := ("true" | "false")->value;
+comparator_mode := ("compare" | "subtract")->mode;
+none := "none"->none;
+instrument := ("harp"
+             | "basedrum"
+             | "snare"
+             | "hat"
+             | "bass"
+             | "flute"
+             | "bell"
+             | "guitar"
+             | "chime"
+             | "xylophone"
+             | "iron_xylophone"
+             | "cow_bell"
+             | "didgeridoo"
+             | "bit"
+             | "banjo"
+             | "pling")->instrument;
+
+_ilist_elem := variable whitespace* ":" whitespace* number->distance;
+input_list := "[" whitespace* ",".(whitespace* _ilist_elem->element whitespace*) whitespace* "]";
+
+
+# Components
+# ==========
+
+# Every component has the same structure: <type> <arguments>
+base[type, arguments] := type->type whitespace* arguments->arguments whitespace*;
+
+# Arguments are seperated with commata being enclosed by any whitespace.
+sep := whitespace* "," whitespace*;
+
+
+# -- Compontents --
+
+# repeater <delay>, <facing_diode>, <locked>, <powered>, <base_inputs>, <side_inputs>
+repeater := base["repeater", number->delay sep boolean->facing_diode sep boolean->locked sep boolean->powered sep input_list->base_inputs sep input_list->side_inputs];
+
+# torch <powered>, <inputs>
+torch := base["torch", boolean->powered sep input_list->inputs];
+
+# comparator <mode>, <far_input>, <facing_diode>, <output_strength>, <base_inputs>, <side_inputs>
+comparator := base["comparator", comparator_mode->mode sep (none | value)->far_input sep boolean->facing_diode sep number->output_strength sep input_list->base_inputs sep input_list->side_inputs];
+
+# lamp <powered>, <inputs>
+lamp := base["lamp", boolean->powered sep input_list->inputs];
+
+# button <powered>
+button := base["button", boolean->powered];
+
+# lever <powered>
+lever := base["lever", boolean->powered];
+
+# pressure_plate <powered>
+pressure_plate := base["pressure_plate", boolean->powered];
+
+# trapdoor <powered>, <inputs>
+trapdoor := base["trapdoor", boolean->powered sep input_list->inputs];
+
+# wire <output_strength>, <inputs>
+wire := base["wire", number->output_strength sep input_list->inputs];
+
+# constant <output_strength>
+constant := base["constant", number->output_strength];
+
+# note_block <instrument>, <note>, <inputs>
+note_block := base["note_block", instrument->instrument sep number->note sep input_list->inputs];
+
+
+component := repeater
+           | torch
+           | comparator
+           | lamp
+           | button
+           | lever
+           | pressure_plate
+           | trapdoor
+           | wire
+           | constant
+           | note_block;
+
+component_definition := _stmt[variable->name whitespace* "=" whitespace* component->value];
+
+block := (component_definition | skip)*;
