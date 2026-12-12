@@ -5,7 +5,7 @@
 
 # Module-wide utilities
 
-# The syntax-highlighting allows \\w+, so e.g. `@1` is allowed too.
+# The syntax-highlighting allows \\w+, so e.g. `@11` is allowed too.
 ident := (character | number | "_")+;
 string := "\"" (any!"\"")*->content "\"";
 
